@@ -1,0 +1,125 @@
+// The line: each plan's mark and percentage. Pointing at it or pressing it shows every limit and when it starts again.
+
+import { builtInKindOf } from "@earendil-works/pi-roam/v1/providers";
+import { Popover, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
+import { useEffect, useState } from "react";
+import { ageOf, isOld } from "./age.ts";
+import { type Limit, PLANS, type Plan, type Reading, type Readings } from "./contract.ts";
+import { messages } from "./messages.ts";
+import styles from "./usage-line.module.css";
+
+/** Roam's own marks of the companies. */
+const MARKS = {
+	claude: builtInKindOf("anthropic")!.name,
+	chatgpt: builtInKindOf("openai")!.name,
+	google: builtInKindOf("google")!.name,
+} as const;
+
+/** From here on a percentage warns, and then alarms. */
+const NEAR = 75;
+const FULL = 90;
+
+export function UsageLine({ readings }: { readonly readings: Readings }) {
+	const { t } = useMessages(messages);
+	const now = useNow();
+	return (
+		<Popover.Root>
+			<Popover.Trigger aria-label={t("title")} className={styles.line} data-plan-usage="" openOnHover>
+				{PLANS.map((plan) => (
+					<Shown key={plan} now={now} plan={plan} reading={readings[plan]} />
+				))}
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="start" side="top" sideOffset={4}>
+					<Popover.Popup className={styles.details} data-plan-usage-details="">
+						{PLANS.map((plan) => (
+							<Details key={plan} now={now} plan={plan} reading={readings[plan]} />
+						))}
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
+type PlanProps = { readonly plan: Plan; readonly reading: Reading | null; readonly now: number };
+
+/** A plan on the line; an old number is grey, with its age. */
+function Shown({ plan, reading, now }: PlanProps) {
+	const { t } = useMessages(messages);
+	const age = useAge(reading, now);
+	return (
+		<span
+			className={styles.plan}
+			data-level={reading === null || age !== undefined ? "unknown" : levelOf(reading.first)}
+			data-plan={plan}
+		>
+			<ProviderMark kind={MARKS[plan]} labelled name={t(plan)} />
+			{reading === null ? t("unknown") : t("percent", reading.first.percent)}
+			{age === undefined ? null : <span className={styles.age}>{age}</span>}
+		</span>
+	);
+}
+
+function Details({ plan, reading, now }: PlanProps) {
+	const { t } = useMessages(messages);
+	const limits = reading === null ? [] : [reading.first, ...reading.others];
+	const { unit, count } = ageOf(reading?.at ?? now, now);
+	return (
+		<section className={styles.section}>
+			<h3 className={styles.name}>
+				<ProviderMark kind={MARKS[plan]} />
+				{t(plan)}
+				<span className={styles.read}>{reading === null ? t("notKnown") : t("readAgo", t(unit, count))}</span>
+			</h3>
+			{limits.map((limit) => (
+				<LimitRow key={`${limit.hours} ${limit.models}`} limit={limit} now={now} />
+			))}
+		</section>
+	);
+}
+
+function LimitRow({ limit, now }: { readonly limit: Limit; readonly now: number }) {
+	const { t } = useMessages(messages);
+	const { hours, models, percent, resetsAt } = limit;
+	const window = hours === 168 ? t("week") : hours < 48 ? t("hours", hours) : t("days", Math.round(hours / 24));
+	return (
+		<div className={styles.limit}>
+			<span>{models === null ? window : t("ofModels", window, models)}</span>
+			<span className={styles.resets}>{resetsAt === null ? null : t("resets", timeText(resetsAt, now))}</span>
+			<span className={styles.percent} data-level={levelOf(limit)}>
+				{t("percent", percent)}
+			</span>
+		</div>
+	);
+}
+
+/** An old reading's age in words; undefined while it is fresh. */
+function useAge(reading: Reading | null, now: number): string | undefined {
+	const { t } = useMessages(messages);
+	if (reading === null || !isOld(reading.at, now)) return undefined;
+	const { unit, count } = ageOf(reading.at, now);
+	return t(unit, count);
+}
+
+function levelOf({ percent }: Limit): "low" | "near" | "full" {
+	if (percent >= FULL) return "full";
+	return percent >= NEAR ? "near" : "low";
+}
+
+/** The time of day, with the weekday where it is a day or more off. */
+function timeText(at: number, now: number): string {
+	const weekday = Math.abs(at - now) < 24 * 3_600_000 ? undefined : "short";
+	return new Intl.DateTimeFormat(undefined, { weekday, hour: "2-digit", minute: "2-digit" }).format(at);
+}
+
+/** The time now, to the minute: an old number's age grows without anything new from the server. */
+function useNow(): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 60_000);
+		return () => clearInterval(timer);
+	}, []);
+	return now;
+}

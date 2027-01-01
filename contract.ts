@@ -1,0 +1,38 @@
+// What the page gets of each plan: percentages and times, never a sign-in.
+
+import { arr, EpochMs, int, nul, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { planUsagePlugin } from "./plugin.ts";
+
+/** One limit of a plan: over how many hours it counts, for which models (null: all), and how much of it is used. */
+export const Limit = obj({
+	hours: int({ min: 1 }),
+	models: union([str(), nul()]),
+	percent: int({ min: 0, max: 100 }),
+	/** When it starts again; null while nothing of it is used. */
+	resetsAt: union([EpochMs, nul()]),
+});
+export type Limit = Static<typeof Limit>;
+
+/** A plan's limits as they were at `at`; `first` is the one the line shows. */
+export const Reading = obj({ at: EpochMs, first: Limit, others: arr(Limit) });
+export type Reading = Static<typeof Reading>;
+
+/** Each plan's newest reading; null: none since Roam started. */
+export const Readings = obj({
+	claude: union([Reading, nul()]),
+	chatgpt: union([Reading, nul()]),
+	google: union([Reading, nul()]),
+});
+export type Readings = Static<typeof Readings>;
+
+export const PLANS = ["claude", "chatgpt", "google"] as const;
+export type Plan = (typeof PLANS)[number];
+
+/** The readings, live. Owners only. */
+export const PlanUsage = planUsagePlugin.remote("usage", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { readings: Readings },
+});
