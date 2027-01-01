@@ -22,6 +22,9 @@ import { readShared, share } from "./shared-folder.ts";
 
 const EVERY_MS = 5 * 60_000;
 
+/** For a context nobody can end. */
+const NEVER = new AbortController().signal;
+
 /** Where a bar on another computer finds the answers, and leaves Google's: see the README. */
 const SHARED_FOLDER = process.env.PLAN_USAGE_FOLDER ?? "/run/plan-usage";
 
@@ -47,7 +50,8 @@ const COMPANIES: readonly Company[] = [
 	},
 	{
 		plan: "chatgpt",
-		providerTypes: ["openai", "openai-codex"],
+		// "Sign in with ChatGPT" of `openai` may only ask models: the company refuses it here.
+		providerTypes: ["openai-codex"],
 		address: "https://chatgpt.com/backend-api/wham/usage",
 		headers: {},
 		kept: keptChatGpt,
@@ -75,32 +79,15 @@ export default defineFacet((host) => {
 				// A thing implementing `ModelProvider` is a provider, by the same id.
 				const held = await asProvider({ workspace: PI_WORKSPACE, thing: thing as ProviderId }, ctx);
 				try {
-					const { providerType, method, status } = await until(held.info, () => true, ctx);
-					if (providerTypes.includes(providerType) && method === "oauth" && status === "signedIn")
+					const { providerType, method } = await until(held.info, () => true, ctx);
+					// Also one marked to sign in again: a network failure marks it too, and the next try that works clears it.
+					if (providerTypes.includes(providerType) && method === "oauth")
 						return (await held.authorize?.({}, ctx))?.auth.apiKey;
 				} finally {
 					held.release();
 				}
 			}
 			return undefined;
-		};
-
-		/** Asks `company`, if Roam has an account there; without an answer the last reading stands, and ages. */
-		const read = async (company: Company, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
-			if (Date.now() < (waitUntil.get(company) ?? 0)) return;
-			const key = await keyOf(company, ctx);
-			if (key === undefined) return;
-			const outcome = await ask(company.address, { ...company.headers, authorization: `Bearer ${key}` });
-			const at = epochNow();
-			const reading = outcome.kind === "answer" ? company.reading(outcome.body, at) : null;
-			if (outcome.kind === "none" && outcome.waitMs > 0) waitUntil.set(company, at + outcome.waitMs);
-			const why = reading !== null ? "" : outcome.kind === "none" ? outcome.why : "its answer has no limits in it";
-			if (why !== "" && why !== lastWhy.get(company))
-				reportError(`plan-usage: asking for ${company.plan}`, why, ctx);
-			lastWhy.set(company, why);
-			if (outcome.kind === "none" || reading === null) return;
-			readings.set({ ...readings.value, [company.plan]: reading });
-			await share(SHARED_FOLDER, company.plan, { at, answer: company.kept(outcome.body) });
 		};
 
 		/** Takes over what stands in the shared folder. */
@@ -110,10 +97,44 @@ export default defineFacet((host) => {
 			if (found !== null) readings.set({ ...readings.value, [plan]: found });
 		};
 
+		/** Logs why `company` gave no reading (`""`: it did), once for as long as it stays the same. */
+		const tell = (company: Company, why: string, ctx: Ctx<PiRoamPrincipal>): void => {
+			if (why !== "" && why !== lastWhy.get(company))
+				reportError(`plan-usage: asking for ${company.plan}`, why, ctx);
+			lastWhy.set(company, why);
+		};
+
+		/**
+		 * Asks `company` with Roam's sign-in there, or takes what stands in the folder where Roam has none. Without an
+		 * answer the last reading stands, and ages.
+		 */
+		const read = async (company: Company, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
+			if (Date.now() < (waitUntil.get(company) ?? 0)) return;
+			const key = await keyOf(company, ctx).catch(() => null);
+			ctx.abortSignal?.throwIfAborted();
+			if (key === null) tell(company, "its sign-in can't be used", ctx);
+			if (key === null || key === undefined) return readFolder(company);
+			const headers = { ...company.headers, authorization: `Bearer ${key}` };
+			const outcome = await ask(company.address, headers, ctx.abortSignal ?? NEVER);
+			ctx.abortSignal?.throwIfAborted();
+			const at = epochNow();
+			const reading = outcome.kind === "answer" ? company.reading(outcome.body, at) : null;
+			if (outcome.kind === "none" && outcome.waitMs > 0) waitUntil.set(company, at + outcome.waitMs);
+			tell(
+				company,
+				reading !== null ? "" : outcome.kind === "none" ? outcome.why : "its answer has no limits in it",
+				ctx,
+			);
+			if (outcome.kind === "none" || reading === null) return;
+			readings.set({ ...readings.value, [company.plan]: reading });
+			await share(SHARED_FOLDER, company.plan, { at, answer: company.kept(outcome.body) });
+		};
+
 		/** Runs `reads` together; one that fails leaves its plan's last reading standing. */
 		const settle = async (reads: readonly Promise<void>[], ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			for (const ended of await Promise.allSettled(reads))
-				if (ended.status === "rejected") reportError("plan-usage: reading a plan's usage", ended.reason, ctx);
+				if (ended.status === "rejected" && ctx.abortSignal?.aborted !== true)
+					reportError("plan-usage: reading a plan's usage", ended.reason, ctx);
 		};
 
 		self.onLive(async (ctx) => {

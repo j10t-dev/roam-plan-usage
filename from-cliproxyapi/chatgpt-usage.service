@@ -1,0 +1,14 @@
+[Unit]
+Description=Reads how much of the ChatGPT plan is used, for Plan usage in Roam
+After=cliproxyapi.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/chatgpt-usage
+Environment=CLIPROXYAPI_URL=http://127.0.0.1:8317
+# A JSON file with CLIProxyAPI's management key as "management_key", which only root needs to be able to read.
+LoadCredential=keys.json:/etc/cliproxyapi/keys.json
+DynamicUser=yes
+SupplementaryGroups=admin
+ReadWritePaths=/run/plan-usage
+TimeoutStartSec=90

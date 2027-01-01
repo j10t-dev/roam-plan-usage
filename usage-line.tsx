@@ -49,14 +49,11 @@ type PlanProps = { readonly plan: Plan; readonly reading: Reading | null; readon
 function Shown({ plan, reading, now }: PlanProps) {
 	const { t } = useMessages(messages);
 	const age = useAge(reading, now);
+	const limit = reading?.fiveHours ?? null;
 	return (
-		<span
-			className={styles.plan}
-			data-level={reading === null || age !== undefined ? "unknown" : levelOf(reading.first)}
-			data-plan={plan}
-		>
+		<span className={styles.plan} data-level={levelOf(limit, age !== undefined)} data-plan={plan}>
 			<ProviderMark kind={MARKS[plan]} labelled name={t(plan)} />
-			{reading === null ? t("unknown") : t("percent", reading.first.percent)}
+			{limit === null ? t("unknown") : t("percent", limit.percent)}
 			{age === undefined ? null : <span className={styles.age}>{age}</span>}
 		</span>
 	);
@@ -64,8 +61,10 @@ function Shown({ plan, reading, now }: PlanProps) {
 
 function Details({ plan, reading, now }: PlanProps) {
 	const { t } = useMessages(messages);
-	const limits = reading === null ? [] : [reading.first, ...reading.others];
-	const { unit, count } = ageOf(reading?.at ?? now, now);
+	const limits = [reading?.fiveHours ?? null, ...(reading?.others ?? [])].filter((limit) => limit !== null);
+	const at = reading?.at ?? now;
+	const { unit, count } = ageOf(at, now);
+	const old = isOld(at, now);
 	return (
 		<section className={styles.section}>
 			<h3 className={styles.name}>
@@ -74,13 +73,15 @@ function Details({ plan, reading, now }: PlanProps) {
 				<span className={styles.read}>{reading === null ? t("notKnown") : t("readAgo", t(unit, count))}</span>
 			</h3>
 			{limits.map((limit) => (
-				<LimitRow key={`${limit.hours} ${limit.models}`} limit={limit} now={now} />
+				<LimitRow key={`${limit.hours} ${limit.models}`} limit={limit} now={now} old={old} />
 			))}
 		</section>
 	);
 }
 
-function LimitRow({ limit, now }: { readonly limit: Limit; readonly now: number }) {
+type LimitProps = { readonly limit: Limit; readonly now: number; readonly old: boolean };
+
+function LimitRow({ limit, now, old }: LimitProps) {
 	const { t } = useMessages(messages);
 	const { hours, models, percent, resetsAt } = limit;
 	const window = hours === 168 ? t("week") : hours < 48 ? t("hours", hours) : t("days", Math.round(hours / 24));
@@ -88,7 +89,7 @@ function LimitRow({ limit, now }: { readonly limit: Limit; readonly now: number 
 		<div className={styles.limit}>
 			<span>{models === null ? window : t("ofModels", window, models)}</span>
 			<span className={styles.resets}>{resetsAt === null ? null : t("resets", timeText(resetsAt, now))}</span>
-			<span className={styles.percent} data-level={levelOf(limit)}>
+			<span className={styles.percent} data-level={levelOf(limit, old)}>
 				{t("percent", percent)}
 			</span>
 		</div>
@@ -103,9 +104,11 @@ function useAge(reading: Reading | null, now: number): string | undefined {
 	return t(unit, count);
 }
 
-function levelOf({ percent }: Limit): "low" | "near" | "full" {
-	if (percent >= FULL) return "full";
-	return percent >= NEAR ? "near" : "low";
+/** How a percentage is coloured: an old one says nothing of now. */
+function levelOf(limit: Limit | null, old: boolean): "low" | "near" | "full" | "unknown" {
+	if (limit === null || old) return "unknown";
+	if (limit.percent >= FULL) return "full";
+	return limit.percent >= NEAR ? "near" : "low";
 }
 
 /** The time of day, with the weekday where it is a day or more off. */

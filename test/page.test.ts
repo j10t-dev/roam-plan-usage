@@ -95,6 +95,12 @@ describe("the line at the foot of the sidebar", () => {
 		assert.match(details, /5 hours\s+resets \d\d:\d\d.*\s+42%/);
 		assert.match(details, /Week\s+resets \w{3} \d\d:\d\d.*\s+27%/);
 		assert.match(details, /Google Antigravity\s+read 3h ago/);
+		assert.deepEqual(
+			await page.browser.evaluate(
+				`[...document.querySelectorAll("[data-plan-usage-details] [data-level]")].map((percent) => percent.dataset.level)`,
+			),
+			["low", "low", "full", "low", "unknown", "unknown"],
+		);
 		assert.deepEqual(page.browser.errors.splice(0), []);
 	});
 });

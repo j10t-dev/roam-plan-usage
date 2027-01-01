@@ -1,5 +1,5 @@
-/** A reading older than this missed its turn twice: the page says how old it is. */
-const OLD_MS = 15 * 60_000;
+/** A reading older than this missed its turn, also one that came by way of another computer and the shared folder. */
+const OLD_MS = 20 * 60_000;
 
 /** How old something is, in its largest whole unit. */
 export type Age = { readonly unit: "minutes" | "hoursShort" | "daysShort"; readonly count: number };

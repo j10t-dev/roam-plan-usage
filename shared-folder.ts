@@ -30,7 +30,9 @@ export async function readShared(folder: string, plan: Plan): Promise<Dated | nu
 		throw error;
 	}
 	if (typeof said !== "object" || said === null || !("readAt" in said) || !("answer" in said)) return null;
-	return typeof said.readAt === "number" ? { at: epochOf(said.readAt * 1000), answer: said.answer } : null;
+	// A time still to come would never age; a minute is what two clocks may differ.
+	if (typeof said.readAt !== "number" || said.readAt * 1000 > Date.now() + 60_000) return null;
+	return { at: epochOf(said.readAt * 1000), answer: said.answer };
 }
 
 function fileOf(folder: string, plan: Plan): string {

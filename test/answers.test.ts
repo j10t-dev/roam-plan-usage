@@ -40,7 +40,7 @@ describe("reading a company's answer", () => {
 	it("GIVEN Claude's answer WHEN read THEN the five hours come first, then the week and the models with a week of their own", () => {
 		assert.deepEqual(claudeReading(CLAUDE, AT), {
 			at: AT,
-			first: { hours: 5, models: null, percent: 42, resetsAt: at("2027-01-01T16:40:00Z") },
+			fiveHours: { hours: 5, models: null, percent: 42, resetsAt: at("2027-01-01T16:40:00Z") },
 			others: [
 				{ hours: 168, models: null, percent: 27, resetsAt: at("2027-01-06T06:00:00Z") },
 				{ hours: 168, models: "Fable", percent: 7, resetsAt: at("2027-01-06T06:00:00Z") },
@@ -51,13 +51,25 @@ describe("reading a company's answer", () => {
 	it("GIVEN five hours not begun WHEN read THEN they are 0% with no reset", () => {
 		const answer = { five_hour: { utilization: 0, resets_at: null } };
 
-		assert.deepEqual(claudeReading(answer, AT)?.first, { hours: 5, models: null, percent: 0, resetsAt: null });
+		assert.deepEqual(claudeReading(answer, AT)?.fiveHours, { hours: 5, models: null, percent: 0, resetsAt: null });
+	});
+
+	it("GIVEN a plan with a week but no five hours WHEN read THEN the week is not taken for the five hours", () => {
+		const answer = {
+			rate_limit: { primary_window: { used_percent: 80, limit_window_seconds: 604800, reset_at: 1799372288 } },
+		};
+
+		assert.deepEqual(chatGptReading(answer, AT), {
+			at: AT,
+			fiveHours: null,
+			others: [{ hours: 168, models: null, percent: 80, resetsAt: epochOf(1799372288_000) }],
+		});
 	});
 
 	it("GIVEN ChatGPT's answer WHEN read THEN its two windows, the shorter first", () => {
 		assert.deepEqual(chatGptReading(CHATGPT, AT), {
 			at: AT,
-			first: { hours: 5, models: null, percent: 11, resetsAt: epochOf(1798828473_000) },
+			fiveHours: { hours: 5, models: null, percent: 11, resetsAt: epochOf(1798828473_000) },
 			others: [{ hours: 168, models: null, percent: 18, resetsAt: epochOf(1799372288_000) }],
 		});
 	});
@@ -72,7 +84,7 @@ describe("reading a company's answer", () => {
 
 		assert.deepEqual(googleReading(answer, AT), {
 			at: AT,
-			first: { hours: 5, models: null, percent: 4, resetsAt: at("2027-01-01T17:59:09Z") },
+			fiveHours: { hours: 5, models: null, percent: 4, resetsAt: at("2027-01-01T17:59:09Z") },
 			others: [{ hours: 168, models: null, percent: 20, resetsAt: at("2027-01-05T17:21:46Z") }],
 		});
 	});

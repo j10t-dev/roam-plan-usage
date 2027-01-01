@@ -122,9 +122,11 @@ function isList(shape: Shape): shape is readonly [Shape] {
 	return Array.isArray(shape);
 }
 
-function readingOf(at: EpochMs, limits: readonly (Limit | null)[]): Reading | null {
-	const [first, ...others] = limits.filter((limit) => limit !== null);
-	return first === undefined ? null : { at, first, others };
+function readingOf(at: EpochMs, said: readonly (Limit | null)[]): Reading | null {
+	const limits = said.filter((limit) => limit !== null);
+	if (limits.length === 0) return null;
+	const fiveHours = limits.find(({ hours, models }) => hours === 5 && models === null) ?? null;
+	return { at, fiveHours, others: limits.filter((limit) => limit !== fiveHours) };
 }
 
 function limitOf(said: {

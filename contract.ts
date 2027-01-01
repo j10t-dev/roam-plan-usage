@@ -13,8 +13,8 @@ export const Limit = obj({
 });
 export type Limit = Static<typeof Limit>;
 
-/** A plan's limits as they were at `at`; `first` is the one the line shows. */
-export const Reading = obj({ at: EpochMs, first: Limit, others: arr(Limit) });
+/** A plan's limits as they were at `at`. The line shows the five hours; null: the plan has no such limit now. */
+export const Reading = obj({ at: EpochMs, fiveHours: union([Limit, nul()]), others: arr(Limit) });
 export type Reading = Static<typeof Reading>;
 
 /** Each plan's newest reading; null: none since Roam started. */

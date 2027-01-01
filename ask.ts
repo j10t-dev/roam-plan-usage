@@ -5,13 +5,20 @@ export type Outcome =
 
 const LONGEST_MS = 20_000;
 
-/** Asks `address` with a sign-in in `headers`, which goes nowhere else. Never rejects, and no reason repeats a header. */
-export async function ask(address: string, headers: Readonly<Record<string, string>>): Promise<Outcome> {
+/**
+ * Asks `address` with a sign-in in `headers`, which goes nowhere else, until `stopped`. Never rejects, and no reason
+ * repeats a header.
+ */
+export async function ask(
+	address: string,
+	headers: Readonly<Record<string, string>>,
+	stopped: AbortSignal,
+): Promise<Outcome> {
 	try {
 		const response = await fetch(address, {
 			headers: { accept: "application/json", "user-agent": "roam-plan-usage", ...headers },
 			redirect: "error",
-			signal: AbortSignal.timeout(LONGEST_MS),
+			signal: AbortSignal.any([stopped, AbortSignal.timeout(LONGEST_MS)]),
 		});
 		if (response.ok) return { kind: "answer", body: await response.json() };
 		const waitMs = Number(response.headers.get("retry-after")) * 1000 || 0;
