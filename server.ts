@@ -2,8 +2,12 @@
 // has for it already. The sign-in goes to that company alone; what is kept of its answer is percentages and times.
 
 import {
+	allow,
+	arr,
 	type Ctx,
+	constant,
 	defineFacet,
+	deny,
 	type EpochMs,
 	epochNow,
 	PI_WORKSPACE,
@@ -16,9 +20,10 @@ import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/provi
 import { admitOwner, givesTo, NEW_AGENTS, thingAs } from "@earendil-works/pi-roam/v1/server";
 import { chatGptReading, claudeReading, googleReading, keptChatGpt, keptClaude } from "./answers.ts";
 import { ask } from "./ask.ts";
-import { type Plan, PlanUsage, type Reading, Readings } from "./contract.ts";
+import { AgentPlans, type Plan, PlanOfProvider, PlanUsage, type Reading, Readings } from "./contract.ts";
 import { planUsagePlugin } from "./plugin.ts";
 import { readShared, share } from "./shared-folder.ts";
+import { planOf, shortLimits } from "./warning.ts";
 
 const EVERY_MS = 5 * 60_000;
 
@@ -62,32 +67,61 @@ const COMPANIES: readonly Company[] = [
 /** What another computer leaves in the folder of Google's plan. */
 const GOOGLE = { plan: "google", reading: googleReading } as const;
 
-/** The newest readings, one store per Roam, which also asks for them. In memory: only a shared folder keeps them. */
-const Asker = planUsagePlugin.local("asker", { version: 1, params: {}, members: { readings: Readings } });
+/**
+ * The newest readings, one store per Roam, which also asks for them, and the plan each provider is signed in to. In
+ * memory: only a shared folder keeps the readings.
+ */
+const Asker = planUsagePlugin.local("asker", {
+	version: 2,
+	params: {},
+	members: { readings: Readings, plans: arr(PlanOfProvider) },
+});
 
 export default defineFacet((host) => {
 	host.serve(Asker, (_params, self) => {
 		const readings = self.writable<Readings>({ claude: null, chatgpt: null, google: null });
+		const plans = self.writable<PlanOfProvider[]>([]);
 		const asProvider = thingAs(self, ModelProvider);
 		const providers = givesTo(self, PI_WORKSPACE, NEW_AGENTS);
 		const waitUntil = new Map<Company, number>();
 		const lastWhy = new Map<Company, string>();
 
-		const keyOf = async ({ providerTypes }: Company, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined> => {
+		/** Calls `read` with each model provider until one answers something. */
+		const fromProvider = async <T>(
+			read: (provider: ProviderId, held: Awaited<ReturnType<typeof asProvider>>) => Promise<T | undefined>,
+			ctx: Ctx<PiRoamPrincipal>,
+		): Promise<T | undefined> => {
 			for (const [thing, { implements: kind }] of Object.entries(providers.value)) {
 				if (kind !== ModelProvider.name) continue;
 				// A thing implementing `ModelProvider` is a provider, by the same id.
 				const held = await asProvider({ workspace: PI_WORKSPACE, thing: thing as ProviderId }, ctx);
 				try {
-					const { providerType, method } = await until(held.info, () => true, ctx);
-					// Also one marked to sign in again: a network failure marks it too, and the next try that works clears it.
-					if (providerTypes.includes(providerType) && method === "oauth")
-						return (await held.authorize?.({}, ctx))?.auth.apiKey;
+					const found = await read(thing as ProviderId, held);
+					if (found !== undefined) return found;
 				} finally {
 					held.release();
 				}
 			}
 			return undefined;
+		};
+
+		const keyOf = ({ providerTypes }: Company, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined> =>
+			fromProvider(async (_provider, held) => {
+				const { providerType, method } = await until(held.info, () => true, ctx);
+				// Also one marked to sign in again: a network failure marks it too, and the next try that works clears it.
+				if (!providerTypes.includes(providerType) || method !== "oauth") return undefined;
+				return (await held.authorize?.({}, ctx))?.auth.apiKey;
+			}, ctx);
+
+		/** Notes which plan each provider is signed in to. */
+		const readPlans = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
+			const found: PlanOfProvider[] = [];
+			await fromProvider(async (provider, held) => {
+				const plan = planOf(await until(held.info, () => true, ctx));
+				if (plan !== undefined) found.push({ provider, plan });
+				return undefined;
+			}, ctx);
+			plans.set(found);
 		};
 
 		/** Takes over what stands in the shared folder. */
@@ -140,11 +174,14 @@ export default defineFacet((host) => {
 		self.onLive(async (ctx) => {
 			await settle(COMPANIES.map(readFolder), ctx);
 			for (;;) {
-				await settle([...COMPANIES.map((company) => read(company, ctx)), readFolder(GOOGLE)], ctx);
+				await settle([...COMPANIES.map((company) => read(company, ctx)), readFolder(GOOGLE), readPlans(ctx)], ctx);
 				await sleep(EVERY_MS, ctx);
 			}
 		});
-		return { readings: self.derive([readings], ([now]) => now) };
+		return {
+			readings: self.derive([readings], ([now]) => now),
+			plans: self.derive([plans], ([now]) => now),
+		};
 	});
 	host.serve(
 		PlanUsage,
@@ -153,5 +190,21 @@ export default defineFacet((host) => {
 			return { readings: self.derive([asker.readings], ([now]) => now) };
 		},
 		{ admit: admitOwner },
+	);
+	host.serve(
+		AgentPlans,
+		(_params, _principal, _admitted, self) => {
+			const asker = self.get(Asker, {});
+			return {
+				short: self.derive([asker.readings, asker.plans], ([readings, plans]) => ({
+					plans,
+					limits: shortLimits(readings),
+				})),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "worker" ? allow({}) : deny("plan-usage: for sessions' agents only")),
+		},
 	);
 });

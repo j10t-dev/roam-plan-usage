@@ -1,6 +1,6 @@
 # Plan usage
 
-Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar. Pointing at it or pressing it shows every limit and when it starts again.
+Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar. Pointing at it or pressing it shows every limit and when it starts again. Agents hear of it too, but only when the plan they run on is nearly used up.
 
 ![The line above the Pi mark, and its details](docs/line.png)
 
@@ -16,7 +16,16 @@ Needs Pi Roam 1.12 or a newer 1.x. Claude's number needs an Anthropic model prov
 
 - The line has each plan's five-hour limit. It is green, amber from 75% and red from 90%.
 - A number read more than 20 minutes ago is grey, with its age. `–` means there is no reading, or no five-hour limit at the moment.
-- Only the Pi's owners see it.
+- Only the Pi's owners see the line.
+
+## What agents are told
+
+Nothing, until 90% of a limit of their own plan is used. Then one sentence stands in their prompt: which limit, and when it starts again.
+
+- **A limit of hours,** such as Claude's five: the agent finishes the step it is in, leaves its work so that it can go on, and starts nothing big on that model before then. Where its instructions name another way to go on, it takes that.
+- **A limit of a week:** the agent tells the person once, and goes on.
+
+The sentence changes at 97% and goes when the limit starts again. It names no exact percentage, because each change of a prompt makes the model read it anew. It says nothing on a reading older than an hour, to agents on another company's model, or to those paid for by an API key.
 
 ## How it works
 
@@ -48,7 +57,8 @@ d /run/plan-usage 2770 roam admin
 ## Limits
 
 - **Neither address is documented.** If a company changes its answer, its number turns grey and ages.
-- With several accounts at one company, it shows the first one signed in.
+- With several accounts at one company, it shows the first one signed in. Agents on the others are told of that one's limits as well.
+- Agents are told only of model providers that stand at the top of the Pi, for everyone. A new one counts after five minutes at most.
 - A number from the shared folder is only as new as its last writer made it.
 - Asking with an OpenAI Codex sign-in is tested against made-up answers only, not yet with a real one.
 - Without the folder, a restart of Roam forgets the readings until the next answer.
