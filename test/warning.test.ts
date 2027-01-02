@@ -27,50 +27,36 @@ const told = (readings: Readings, model = FABLE, now = NOW): string | undefined 
 };
 
 describe("an agent on a plan whose five hours are nearly used up", () => {
-	it("GIVEN 90% WHEN it asks its model THEN it hears which limit, when it starts again, and to leave its work so that it can go on", () => {
+	it("GIVEN 90% WHEN it asks its model THEN it hears which limit, when it starts again, and to work on at full speed but leave its work so that it can go on", () => {
 		const text = told(claude(limit(90)));
-		assert.match(text!, /Claude's five-hour limit is over 90% used and starts again at 05:00 UTC/);
-		assert.match(text!, /leave your work so that it can go on/);
+		assert.match(
+			text!,
+			/^Claude's five-hour limit is nearly used up and starts again at 05:00 UTC\. Work on at full speed/,
+		);
+		assert.match(text!, /the next step written down/);
 	});
-	it("GIVEN 91% and then 96% WHEN it asks again THEN the words are the same, as each change of them costs", () => {
-		assert.equal(told(claude(limit(91))), told(claude(limit(96), [], NOW + 60_000)));
+	it("GIVEN 91% and then 100% WHEN it asks again THEN the words are the same, as each change of them costs", () => {
+		assert.equal(told(claude(limit(91))), told(claude(limit(100), [], NOW + 60_000)));
 	});
-	it("GIVEN 97% WHEN it asks THEN it hears that it is almost gone", () => {
-		assert.match(told(claude(limit(97)))!, /almost all used/);
+	it("GIVEN a limit of hours for its own model alone WHEN it asks THEN the limit's model is named", () => {
+		assert.match(
+			told(claude(null, [limit(95, { models: "Fable" })]))!,
+			/five-hour limit for Fable is nearly used up/,
+		);
 	});
 	for (const [name, readings, model] of [
 		["89%", claude(limit(89)), FABLE],
+		["99% of the week, which no agent can wait out", claude(limit(20), [limit(99, { hours: 168 })]), FABLE],
 		["a limit that has started again since", claude(limit(95, { resetsAt: epochOf(NOW - 1) })), FABLE],
 		["a reading older than an hour", claude(limit(95), [], NOW - HOUR - 1), FABLE],
 		["another company's model", claude(limit(95)), { provider: "p2", modelId: "gpt-6.3-astra" }],
-		["a limit of other models", claude(null, [limit(95, { hours: 168, models: "Opus" })]), FABLE],
+		["a limit of other models", claude(null, [limit(95, { models: "Opus" })]), FABLE],
 		["no reading", { claude: null, chatgpt: null, google: null }, FABLE],
 	] as const) {
 		it(`GIVEN ${name} WHEN it asks its model THEN it is told nothing`, () => {
 			assert.equal(told(readings, model), undefined);
 		});
 	}
-});
-
-describe("an agent on a plan whose week is nearly used up", () => {
-	const week = limit(92, { hours: 168, resetsAt: epochOf(Date.parse("2027-01-06T06:00:00Z")) });
-	it("GIVEN 92% of the week WHEN it asks THEN it is to tell the person once and go on", () => {
-		const text = told(claude(limit(20), [week]));
-		assert.match(
-			text!,
-			/Claude's weekly limit is over 90% used and starts again on Wednesday 6 January at 06:00 UTC/,
-		);
-		assert.match(text!, /Tell the person once/);
-		assert.doesNotMatch(text!, /start nothing big/);
-	});
-	it("GIVEN a week for its own model alone WHEN it asks THEN the limit's model is named", () => {
-		const text = told(claude(null, [{ ...week, models: "Fable" }]));
-		assert.match(text!, /Claude's weekly limit for Fable is over 90% used/);
-	});
-	it("GIVEN both WHEN it asks THEN it hears of both", () => {
-		const text = told(claude(limit(93), [week]))!;
-		assert.ok(text.includes("five-hour") && text.includes("weekly"));
-	});
 });
 
 describe("which plan a sign-in is to", () => {

@@ -1,6 +1,7 @@
 // Asks each company how much of its plan is used, every five minutes for as long as Roam runs, with the sign-in Roam
 // has for it already. The sign-in goes to that company alone; what is kept of its answer is percentages and times.
 
+import { join } from "node:path";
 import {
 	allow,
 	arr,
@@ -17,10 +18,11 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import { admitOwner, givesTo, NEW_AGENTS, thingAs } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, givesTo, NEW_AGENTS, ServerRuntime, thingAs } from "@earendil-works/pi-roam/v1/server";
 import { chatGptReading, claudeReading, googleReading, keptChatGpt, keptClaude } from "./answers.ts";
 import { ask } from "./ask.ts";
 import { AgentPlans, type Plan, PlanOfProvider, PlanUsage, type Reading, Readings } from "./contract.ts";
+import { keepReadings } from "./kept-readings.ts";
 import { planUsagePlugin } from "./plugin.ts";
 import { readShared, share } from "./shared-folder.ts";
 import { planOf, shortLimits } from "./warning.ts";
@@ -81,6 +83,7 @@ export default defineFacet((host) => {
 	host.serve(Asker, (_params, self) => {
 		const readings = self.writable<Readings>({ claude: null, chatgpt: null, google: null });
 		const plans = self.writable<PlanOfProvider[]>([]);
+		const runtime = self.registry(ServerRuntime);
 		const asProvider = thingAs(self, ModelProvider);
 		const providers = givesTo(self, PI_WORKSPACE, NEW_AGENTS);
 		const waitUntil = new Map<Company, number>();
@@ -175,6 +178,8 @@ export default defineFacet((host) => {
 			await settle(COMPANIES.map(readFolder), ctx);
 			for (;;) {
 				await settle([...COMPANIES.map((company) => read(company, ctx)), readFolder(GOOGLE), readPlans(ctx)], ctx);
+				const file = join(runtime.value.dataDir, planUsagePlugin.name, "readings.jsonl");
+				await settle([keepReadings(readings.value, { file, sharedFolder: SHARED_FOLDER })], ctx);
 				await sleep(EVERY_MS, ctx);
 			}
 		});

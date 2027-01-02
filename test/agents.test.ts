@@ -42,14 +42,14 @@ describe("a plan that runs short", () => {
 		await rm(folder, { recursive: true, force: true });
 	});
 
-	it("GIVEN 93% in the folder WHEN a session's process asks THEN it gets the limit as over 90%, and a person's page gets nothing", async () => {
+	it("GIVEN 93% in the folder WHEN a session's process asks THEN it gets the limit, and a person's page gets nothing", async () => {
 		const session = await server.client({ kind: "worker", session: harness.session }, context);
 		await session.root(async (ctx) => {
 			const plans = await ctx.get(AgentPlans, {});
 			await until(plans.short, ({ limits }) => limits.length === 1, within("the limit", ctx));
 			assert.deepEqual(
-				plans.short.value.limits.map(({ plan, hours, level }) => [plan, hours, level]),
-				[["claude", 5, "90"]],
+				plans.short.value.limits.map(({ plan, hours }) => [plan, hours]),
+				[["claude", 5]],
 			);
 		}, context);
 		const page = await server.client(await owner(server, context), context);
@@ -87,7 +87,7 @@ describe("an agent on a plan that runs short", () => {
 				await harness.ask("Hello?", context);
 				assert.match(
 					harness.sections().get("plan") ?? "",
-					/Claude's five-hour limit is over 90% used and starts again at/,
+					/Claude's five-hour limit is nearly used up and starts again at/,
 				);
 			} finally {
 				await harness.close(context);

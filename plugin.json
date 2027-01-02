@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "j10t.plan-usage",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"title": "Plan usage",
 	"description": "Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar, and tells agents when theirs runs short.",
 	"icon": "data_usage",

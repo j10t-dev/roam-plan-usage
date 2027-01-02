@@ -37,12 +37,11 @@ export const PlanUsage = planUsagePlugin.remote("usage", {
 	state: { readings: Readings },
 });
 
-/** A limit of which little is left. `level`: what of it is used at least, so that it changes twice, not with each percent. */
+/** A limit of a few hours of which little is left. */
 export const ShortLimit = obj({
 	plan: oneOf(...PLANS),
 	hours: int({ min: 1 }),
 	models: union([str(), nul()]),
-	level: oneOf("90", "97"),
 	resetsAt: union([EpochMs, nul()]),
 	/** When it was read. */
 	at: EpochMs,

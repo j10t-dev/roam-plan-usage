@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0]
+
+### Added
+
+- The readings are kept, a line every quarter of an hour.
+
+### Changed
+
+- Near the end of a limit of hours agents are told to work on at full speed and only to leave their work so that it can be picked up. They are no longer told to start nothing big.
+- Of a week's limit agents hear nothing any more.
+
 ## [0.2.0]
 
 ### Added

@@ -1,6 +1,6 @@
 # Plan usage
 
-Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar. Pointing at it or pressing it shows every limit and when it starts again. Agents hear of it too, but only when the plan they run on is nearly used up.
+Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar. Pointing at it or pressing it shows every limit and when it starts again. Agents hear of it too, but only when the hours of the plan they run on are nearly used up.
 
 ![The line above the Pi mark, and its details](docs/line.png)
 
@@ -20,12 +20,13 @@ Needs Pi Roam 1.12 or a newer 1.x. Claude's number needs an Anthropic model prov
 
 ## What agents are told
 
-Nothing, until 90% of a limit of their own plan is used. Then one sentence stands in their prompt: which limit, and when it starts again.
+Nothing, until 90% of a limit of a few hours, such as Claude's five, is used on the plan they run on. Then one sentence stands in their prompt: when the limit starts again, and to work on at full speed but leave the work so that it can be picked up, with files saved and the next step written down. It never asks them to save: an allowance that isn't used is lost.
 
-- **A limit of hours,** such as Claude's five: the agent finishes the step it is in, leaves its work so that it can go on, and starts nothing big on that model before then. Where its instructions name another way to go on, it takes that.
-- **A limit of a week:** the agent tells the person once, and goes on.
+The sentence stays the same until the limit starts again, because each change of a prompt makes the model read it anew. It says nothing on a reading older than an hour, to agents on another company's model, or to those paid for by an API key. Of the week's limits agents hear nothing.
 
-The sentence changes at 97% and goes when the limit starts again. It names no exact percentage, because each change of a prompt makes the model read it anew. It says nothing on a reading older than an hour, to agents on another company's model, or to those paid for by an API key.
+## The readings are kept
+
+Every quarter of an hour a line goes into `j10t.plan-usage/readings.jsonl` in Roam's data folder, with what was used of each plan's five hours and week: `{"at":"2027-01-02T12:00:00Z","claude":{"fiveHours":88,"week":67}}`. A plan that wasn't read since the last line is left out. It grows by about 4 MB a year. The last 60 days are also in the shared folder, as `readings.jsonl`. From these it can be told how much of a week one full window takes.
 
 ## How it works
 
