@@ -4,7 +4,7 @@ import { builtInKindOf } from "@earendil-works/pi-roam/v1/providers";
 import { Popover, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useState } from "react";
-import { ageOf, isOld } from "./age.ts";
+import { ageOf, ageToShow, isOld, isOver } from "./age.ts";
 import { type Limit, PLANS, type Plan, type Reading, type Readings } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./usage-line.module.css";
@@ -89,19 +89,18 @@ function LimitRow({ limit, now, old }: LimitProps) {
 		<div className={styles.limit}>
 			<span>{models === null ? window : t("ofModels", window, models)}</span>
 			<span className={styles.resets}>{resetsAt === null ? null : t("resets", timeText(resetsAt, now))}</span>
-			<span className={styles.percent} data-level={levelOf(limit, old)}>
+			<span className={styles.percent} data-level={levelOf(limit, old || isOver(limit, now))}>
 				{t("percent", percent)}
 			</span>
 		</div>
 	);
 }
 
-/** An old reading's age in words; undefined while it is fresh. */
+/** The age of `reading` in words, where it has to be shown. */
 function useAge(reading: Reading | null, now: number): string | undefined {
 	const { t } = useMessages(messages);
-	if (reading === null || !isOld(reading.at, now)) return undefined;
-	const { unit, count } = ageOf(reading.at, now);
-	return t(unit, count);
+	const age = reading === null ? undefined : ageToShow(reading, now);
+	return age === undefined ? undefined : t(age.unit, age.count);
 }
 
 /** How a percentage is coloured: an old one says nothing of now. */

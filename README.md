@@ -15,7 +15,7 @@ Needs Pi Roam 1.12 or a newer 1.x. Claude's number needs an Anthropic model prov
 ## What it shows
 
 - The line has each plan's five-hour limit. It is green, amber from 75% and red from 90%.
-- A number read more than 20 minutes ago is grey, with its age. `–` means there is no reading, or no five-hour limit at the moment.
+- A number read more than 20 minutes ago, or before its five hours started again, is grey, with its age. `–` means there is no reading, or no five-hour limit at the moment.
 - Only the Pi's owners see the line.
 
 ## What agents are told
@@ -58,10 +58,11 @@ d /run/plan-usage 2770 roam admin
 ## Limits
 
 - **Neither address is documented.** If a company changes its answer, its number turns grey and ages.
-- With several accounts at one company, it shows the first one signed in. Agents on the others are told of that one's limits as well.
+- With several accounts at one company, it shows the first one whose sign-in works. Agents on the others are told of that one's limits as well.
 - Agents are told only of model providers that stand at the top of the Pi, for everyone. A new one counts after five minutes at most.
 - A number from the shared folder is only as new as its last writer made it.
 - Asking with an OpenAI Codex sign-in is tested against made-up answers only, not yet with a real one.
+- While its provider in Roam has settings of its own, such as a header or a changed model, Roam gives plugins no sign-in for it, also after they are taken out again. Its number then comes from the shared folder, or turns grey and ages. Roam's log says so.
 - Without the folder, a restart of Roam forgets the readings until the next answer.
 - A Roam update can move the line: it is placed by Roam's own `data-coding-rail-scroll` mark. Nothing else breaks. Run the tests after an update: they check the place in a real page.
 

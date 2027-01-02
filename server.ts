@@ -25,6 +25,7 @@ import { AgentPlans, type Plan, PlanOfProvider, PlanUsage, type Reading, Reading
 import { keepReadings } from "./kept-readings.ts";
 import { planUsagePlugin } from "./plugin.ts";
 import { readShared, share } from "./shared-folder.ts";
+import { firstKey, whyNoKey } from "./sign-in.ts";
 import { planOf, shortLimits } from "./warning.ts";
 
 const EVERY_MS = 5 * 60_000;
@@ -89,41 +90,46 @@ export default defineFacet((host) => {
 		const waitUntil = new Map<Company, number>();
 		const lastWhy = new Map<Company, string>();
 
-		/** Calls `read` with each model provider until one answers something. */
-		const fromProvider = async <T>(
-			read: (provider: ProviderId, held: Awaited<ReturnType<typeof asProvider>>) => Promise<T | undefined>,
+		const providerIds = (): ProviderId[] =>
+			// A thing implementing `ModelProvider` is a provider, by the same id.
+			Object.entries(providers.value).flatMap(([thing, { implements: kind }]) =>
+				kind === ModelProvider.name ? [thing as ProviderId] : [],
+			);
+
+		const withProvider = async <T>(
+			provider: ProviderId,
+			read: (held: Awaited<ReturnType<typeof asProvider>>) => Promise<T>,
 			ctx: Ctx<PiRoamPrincipal>,
-		): Promise<T | undefined> => {
-			for (const [thing, { implements: kind }] of Object.entries(providers.value)) {
-				if (kind !== ModelProvider.name) continue;
-				// A thing implementing `ModelProvider` is a provider, by the same id.
-				const held = await asProvider({ workspace: PI_WORKSPACE, thing: thing as ProviderId }, ctx);
-				try {
-					const found = await read(thing as ProviderId, held);
-					if (found !== undefined) return found;
-				} finally {
-					held.release();
-				}
+		): Promise<T> => {
+			const held = await asProvider({ workspace: PI_WORKSPACE, thing: provider }, ctx);
+			try {
+				return await read(held);
+			} finally {
+				held.release();
 			}
-			return undefined;
 		};
 
-		const keyOf = ({ providerTypes }: Company, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined> =>
-			fromProvider(async (_provider, held) => {
+		const keyOf = ({ providerTypes }: Company, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined> => {
+			const key = async (held: Awaited<ReturnType<typeof asProvider>>): Promise<string | undefined> => {
 				const { providerType, method } = await until(held.info, () => true, ctx);
 				// Also one marked to sign in again: a network failure marks it too, and the next try that works clears it.
 				if (!providerTypes.includes(providerType) || method !== "oauth") return undefined;
 				return (await held.authorize?.({}, ctx))?.auth.apiKey;
-			}, ctx);
+			};
+			return firstKey(providerIds().map((provider) => () => withProvider(provider, key, ctx)));
+		};
 
 		/** Notes which plan each provider is signed in to. */
 		const readPlans = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const found: PlanOfProvider[] = [];
-			await fromProvider(async (provider, held) => {
-				const plan = planOf(await until(held.info, () => true, ctx));
+			for (const provider of providerIds()) {
+				const plan = await withProvider(
+					provider,
+					async (held) => planOf(await until(held.info, () => true, ctx)),
+					ctx,
+				);
 				if (plan !== undefined) found.push({ provider, plan });
-				return undefined;
-			}, ctx);
+			}
 			plans.set(found);
 		};
 
@@ -147,10 +153,12 @@ export default defineFacet((host) => {
 		 */
 		const read = async (company: Company, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			if (Date.now() < (waitUntil.get(company) ?? 0)) return;
-			const key = await keyOf(company, ctx).catch(() => null);
-			ctx.abortSignal?.throwIfAborted();
-			if (key === null) tell(company, "its sign-in can't be used", ctx);
-			if (key === null || key === undefined) return readFolder(company);
+			const key = await keyOf(company, ctx).catch((error: unknown) => {
+				ctx.abortSignal?.throwIfAborted();
+				tell(company, whyNoKey(error), ctx);
+				return undefined;
+			});
+			if (key === undefined) return readFolder(company);
 			const headers = { ...company.headers, authorization: `Bearer ${key}` };
 			const outcome = await ask(company.address, headers, ctx.abortSignal ?? NEVER);
 			ctx.abortSignal?.throwIfAborted();

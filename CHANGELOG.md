@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1]
+
+### Fixed
+
+- After a limit started again, its number from before stayed red or amber until the next reading. It is grey now, with its age.
+- With two accounts at one company, one that can't be used kept the other from being asked.
+- Roam's log says so when a provider's own settings keep Roam from giving its sign-in, and no longer that the sign-in can't be used.
+
 ## [0.3.0]
 
 ### Added

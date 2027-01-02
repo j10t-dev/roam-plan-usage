@@ -1,6 +1,6 @@
 {
 	"name": "j10t-plan-usage",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Shows how much of your Claude, ChatGPT and Google plans is used, in one quiet line at the foot of the Coding sidebar.",
 	"keywords": [
 		"pi-roam-plugin"
